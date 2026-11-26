@@ -8,29 +8,45 @@ INSERT INTO equipamento (id_equipamento, versao_firmware, versao_software, cadas
   ('EQP-004', 'FW 3.0.1', 'SW 6.0.0', 'João Souza'),
   ('EQP-005', 'FW 3.0.1', 'SW 6.0.0', 'Ana Lima');
 
--- RF02, RF03, RF04: primeiras inspeções
--- EQP-001: dentro da faixa e aprovada      -> Apto
--- EQP-002: acima da faixa                  -> Bloqueado
--- EQP-003: 9.99, logo abaixo da faixa      -> Bloqueado
--- EQP-004: bordas 10.00 e 20.00 aprovadas  -> Apto
--- EQP-005: sem inspeção                    -> continua Bloqueado
-INSERT INTO inspecao (id_equipamento, medicao, aprovada, responsavel, observacao) VALUES
-  ('EQP-001', 15.50, 1, 'Carlos Mendes',  'Inspeção inicial dentro da faixa'),
-  ('EQP-002', 22.30, 0, 'Carlos Mendes',  'Medição acima da tolerância'),
-  ('EQP-003',  9.99, 0, 'Fernanda Rocha', 'Medição logo abaixo do limite inferior'),
-  ('EQP-004', 10.00, 1, 'Fernanda Rocha', 'Limite inferior da faixa (borda)'),
-  ('EQP-004', 20.00, 1, 'Fernanda Rocha', 'Limite superior da faixa (borda)');
+INSERT INTO inspecao (id_equipamento, medicao, responsavel, observacao) VALUES
+  ('EQP-001', 15.50, 'Carlos Mendes',  'Inspeção inicial dentro da faixa'),
+  ('EQP-002', 22.30, 'Carlos Mendes',  'Medição acima da tolerância'),
+  ('EQP-003',  9.99, 'Fernanda Rocha', 'Medição logo abaixo do limite inferior'),
+  ('EQP-004', 10.00, 'Fernanda Rocha', 'Limite inferior da faixa (borda)');
+
+-- RF04 + RF05 (UC05): aprovações feitas pelo responsável técnico, com justificativa
+SET @id_insp = (SELECT MAX(id_inspecao) FROM inspecao WHERE id_equipamento = 'EQP-001');
+UPDATE inspecao
+    SET aprovada = 1,
+        responsavel_alteracao   = 'Rita Costa',
+        justificativa_alteracao = 'Medição conferida e aprovada pela qualidade'
+  WHERE id_inspecao = @id_insp;
+
+SET @id_insp = (SELECT MAX(id_inspecao) FROM inspecao WHERE id_equipamento = 'EQP-004');
+UPDATE inspecao
+    SET aprovada = 1,
+        responsavel_alteracao   = 'Rita Costa',
+        justificativa_alteracao = 'Borda inferior da faixa validada pela qualidade'
+  WHERE id_inspecao = @id_insp;
+
+-- EQP-004: segunda inspeção na borda superior, também aprovada -> continua Apto
+INSERT INTO inspecao (id_equipamento, medicao, responsavel, observacao) VALUES
+  ('EQP-004', 20.00, 'Fernanda Rocha', 'Limite superior da faixa (borda)');
+
+SET @id_insp = (SELECT MAX(id_inspecao) FROM inspecao WHERE id_equipamento = 'EQP-004');
+UPDATE inspecao
+    SET aprovada = 1,
+        responsavel_alteracao   = 'Rita Costa',
+        justificativa_alteracao = 'Borda superior da faixa validada pela qualidade'
+  WHERE id_inspecao = @id_insp;
 
 -- RF04: reinspeções dentro da faixa, mas ainda sem aprovação
--- Os equipamentos EQP-002 e EQP-003 continuam Bloqueados
-INSERT INTO inspecao (id_equipamento, medicao, aprovada, responsavel, observacao) VALUES
-  ('EQP-002', 18.00, 0, 'Carlos Mendes',  'Reinspeção aguardando aprovação'),
-  ('EQP-003', 14.00, 0, 'Fernanda Rocha', 'Reinspeção aguardando aprovação');
+INSERT INTO inspecao (id_equipamento, medicao, responsavel, observacao) VALUES
+  ('EQP-002', 18.00, 'Carlos Mendes',  'Reinspeção aguardando aprovação'),
+  ('EQP-003', 14.00, 'Fernanda Rocha', 'Reinspeção aguardando aprovação');
 
 -- RF04 + RF05: aprovação da reinspeção do EQP-002 (volta a Apto)
--- A alteração exige responsável e justificativa (mín. 10 caracteres)
 SET @id_insp = (SELECT MAX(id_inspecao) FROM inspecao WHERE id_equipamento = 'EQP-002');
-
 UPDATE inspecao
     SET aprovada = 1,
         responsavel_alteracao   = 'Rita Costa',
@@ -39,14 +55,13 @@ UPDATE inspecao
 
 -- RF05 + RF06: correção de dado de inspeção (EQP-001, primeira inspeção)
 SET @id_insp = (SELECT MIN(id_inspecao) FROM inspecao WHERE id_equipamento = 'EQP-001');
-
 UPDATE inspecao
     SET medicao = 15.05,
         responsavel_alteracao   = 'Rita Costa',
         justificativa_alteracao = 'Correção de digitação da medição conforme planilha de bancada'
   WHERE id_inspecao = @id_insp;
 
--- RF05 + RF06: mudanças de versão (geram histórico_equipamento)
+-- RF05 + RF06: mudanças de versão (geram historico_equipamento)
 UPDATE equipamento
     SET versao_firmware = 'FW 2.2.0',
         responsavel_alteracao   = 'Ana Lima',
@@ -67,8 +82,13 @@ UPDATE equipamento
   WHERE id_equipamento = 'EQP-004';
 
 -- Inspeções após as mudanças de versão: cada registro guarda as versões vigentes
--- EQP-001: continua Apto com FW 2.2.0
--- EQP-004: fora da faixa após atualizar o software -> Bloqueado (cenário do relato)
-INSERT INTO inspecao (id_equipamento, medicao, aprovada, responsavel, observacao) VALUES
-  ('EQP-001', 17.20, 1, 'Carlos Mendes',  'Reinspeção após atualização de firmware'),
-  ('EQP-004', 25.00, 0, 'Fernanda Rocha', 'Falha após atualização do aplicativo para SW 6.1.0');
+INSERT INTO inspecao (id_equipamento, medicao, responsavel, observacao) VALUES
+  ('EQP-001', 17.20, 'Carlos Mendes',  'Reinspeção após atualização de firmware'),
+  ('EQP-004', 25.00, 'Fernanda Rocha', 'Falha após atualização do aplicativo para SW 6.1.0');
+
+SET @id_insp = (SELECT MAX(id_inspecao) FROM inspecao WHERE id_equipamento = 'EQP-001');
+UPDATE inspecao
+    SET aprovada = 1,
+        responsavel_alteracao   = 'Rita Costa',
+        justificativa_alteracao = 'Reinspeção aprovada com o novo firmware FW 2.2.0'
+  WHERE id_inspecao = @id_insp;

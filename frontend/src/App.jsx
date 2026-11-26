@@ -1,115 +1,62 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import EquipamentoDetalhe from "./components/EquipamentoDetalhe";
+import EquipamentoForm from "./components/EquipamentoForm";
+import EquipamentoLista from "./components/EquipamentoLista";
+import { listarEquipamentos } from "./services/api";
 import "./App.css";
 
-function AddEquipment() {
-    const [form, setForm] = useState({
-        idEquipamento: "",
-        versaoFirmware: "",
-        versaoSoftware: "",
-    });
-    const [erro, setErro] = useState(null);
-    const [sucesso, setSucesso] = useState(null);
-    const [enviando, setEnviando] = useState(false);
-
-    function handleChange(e) {
-        const { name, value } = e.target;
-
-        setSucesso(null);
-        setForm((atual) => ({
-            ...atual,
-            [name]: name === "idEquipamento" ? value.toUpperCase() : value,
-        }));
-    }
-
-    async function handleSubmit(e) {
-        e.preventDefault();
-        setErro(null);
-        setSucesso(null);
-        setEnviando(true);
-
-        try {
-            const res = await fetch("/api/equipamentos", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(form),
-            });
-
-            const dados = await res.json().catch(() => ({}));
-
-            if (!res.ok) {
-                setErro(dados.erro || `Erro ${res.status}`);
-                return;
-            }
-
-            setSucesso(`Equipamento ${form.idEquipamento} cadastrado.`);
-            setForm({ idEquipamento: "", versaoFirmware: "", versaoSoftware: "" });
-        } catch {
-            setErro("Não foi possível falar com o servidor.");
-        } finally {
-            setEnviando(false);
-        }
-    }
-
-    return (
-        <div className="add-equipment">
-            <h2>Adicionar Equipamento</h2>
-
-            <form onSubmit={handleSubmit}>
-                <label htmlFor="idEquipamento">ID do Equipamento</label>
-                <input
-                    id="idEquipamento"
-                    name="idEquipamento"
-                    type="text"
-                    placeholder="Ex.: EQP-001"
-                    pattern="EQP-\d{3}"
-                    title="Use o formato EQP-001 (EQP, hífen e 3 dígitos)"
-                    value={form.idEquipamento}
-                    onChange={handleChange}
-                    required
-                />
-
-                <label htmlFor="versaoFirmware">Versão do Firmware</label>
-                <input
-                    id="versaoFirmware"
-                    name="versaoFirmware"
-                    type="text"
-                    placeholder="Ex.: 1.0.0"
-                    value={form.versaoFirmware}
-                    onChange={handleChange}
-                    required
-                />
-
-                <label htmlFor="versaoSoftware">Versão do Software</label>
-                <input
-                    id="versaoSoftware"
-                    name="versaoSoftware"
-                    type="text"
-                    placeholder="Ex.: 2.0.0"
-                    value={form.versaoSoftware}
-                    onChange={handleChange}
-                    required
-                />
-
-                <button type="submit" disabled={enviando}>
-                    {enviando ? "Enviando..." : "Adicionar"}
-                </button>
-
-                {erro && (
-                    <p className="erro" role="alert">
-                        {erro}
-                    </p>
-                )}
-                {sucesso && <p className="sucesso">{sucesso}</p>}
-            </form>
-        </div>
-    );
-}
-
 export default function App() {
+    const [equipamentos, setEquipamentos] = useState([]);
+    const [selecionado, setSelecionado] = useState(null);
+    const [cadastrando, setCadastrando] = useState(false);
+    const [erro, setErro] = useState(null);
+
+    function carregar() {
+        listarEquipamentos()
+            .then((lista) => setEquipamentos(lista))
+            .catch((err) => setErro(err.message));
+    }
+
+    useEffect(() => {
+        carregar();
+    }, []);
+
+    function aoCadastrar(id) {
+        setCadastrando(false);
+        setSelecionado(id);
+        carregar();
+    }
+
+    const aptos = equipamentos.filter((eq) => eq.status === "Apto").length;
+
     return (
         <div className="app">
-            <h1>Bem-vindo ao EquipCheck</h1>
-            <AddEquipment />
+            <header>
+                <div>
+                    <h1>EquipCheck Mini</h1>
+                    <p>MegaCore Labs · inspeção e liberação de equipamentos</p>
+                </div>
+                <div className="resumo">
+                    <div><strong>{equipamentos.length}</strong><span>equipamentos</span></div>
+                    <div><strong>{aptos}</strong><span>aptos</span></div>
+                    <div><strong>{equipamentos.length - aptos}</strong><span>bloqueados</span></div>
+                </div>
+            </header>
+
+            {erro && <p className="erro">{erro}</p>}
+
+            <main>
+                <aside>
+                    <button onClick={() => setCadastrando(true)}>+ Novo equipamento</button>
+                    <EquipamentoLista equipamentos={equipamentos} selecionado={selecionado} aoSelecionar={(id) => { setSelecionado(id); setCadastrando(false); }} />
+                </aside>
+
+                <div>
+                    {cadastrando && <EquipamentoForm aoCadastrar={aoCadastrar} aoCancelar={() => setCadastrando(false)} />}
+                    {!cadastrando && selecionado && <EquipamentoDetalhe key={selecionado} id={selecionado} aoMudar={carregar} />}
+                    {!cadastrando && !selecionado && <p className="vazio">Selecione um equipamento ou cadastre um novo.</p>}
+                </div>
+            </main>
         </div>
     );
 }

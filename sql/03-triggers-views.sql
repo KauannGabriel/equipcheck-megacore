@@ -60,28 +60,40 @@ CREATE TRIGGER trg_insp_bi
 BEFORE INSERT ON inspecao
 FOR EACH ROW
 BEGIN
-  DECLARE v_fw VARCHAR(30);
-  DECLARE v_sw VARCHAR(30);
+  DECLARE v_fw VARCHAR(30) DEFAULT NULL;
+  DECLARE v_sw VARCHAR(30) DEFAULT NULL;
 
   SELECT versao_firmware, versao_software
     INTO v_fw, v_sw
     FROM equipamento
     WHERE id_equipamento = NEW.id_equipamento;
 
-  SET NEW.versao_firmware = COALESCE(v_fw, '');
-  SET NEW.versao_software = COALESCE(v_sw, '');
+  IF v_fw IS NULL THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'Equipamento não cadastrado: registre o equipamento antes da inspeção.';
+  END IF;
+
+  -- UC05/RF05: a aprovação é uma etapa separada, feita depois com responsável e justificativa
+  IF NEW.aprovada <> 0 THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'A inspeção é registrada sem aprovação; aprove depois informando responsavel_alteracao e justificativa_alteracao.';
+  END IF;
+
+  -- RF06: versões vigentes e data/hora sempre definidas pelo banco
+  SET NEW.versao_firmware = v_fw;
+  SET NEW.versao_software = v_sw;
+  SET NEW.data_hora = CURRENT_TIMESTAMP(6);
+  SET NEW.responsavel_alteracao = NULL;
+  SET NEW.justificativa_alteracao = NULL;
 END$$
 
 CREATE TRIGGER trg_insp_ai
 AFTER INSERT ON inspecao
 FOR EACH ROW
 BEGIN
-  -- RF03/RF04: fora da faixa bloqueia; dentro da faixa só libera se aprovada
+  -- RF03/RF04: fora da faixa bloqueia; dentro da faixa não muda o status
   IF NOT (NEW.medicao BETWEEN 10.00 AND 20.00) THEN
     UPDATE equipamento SET status = 'Bloqueado'
-      WHERE id_equipamento = NEW.id_equipamento;
-  ELSEIF NEW.aprovada = 1 THEN
-    UPDATE equipamento SET status = 'Apto'
       WHERE id_equipamento = NEW.id_equipamento;
   END IF;
 END$$
@@ -90,7 +102,6 @@ CREATE TRIGGER trg_insp_bu
 BEFORE UPDATE ON inspecao
 FOR EACH ROW
 BEGIN
-  -- Só medição, aprovação e observação podem ser corrigidas
   IF NOT (NEW.id_equipamento <=> OLD.id_equipamento)
       OR NOT (NEW.responsavel <=> OLD.responsavel)
       OR NOT (NEW.data_hora <=> OLD.data_hora)
@@ -132,7 +143,6 @@ BEGIN
         OLD.aprovada, NEW.aprovada, NEW.observacao,
         NEW.responsavel_alteracao, NEW.justificativa_alteracao);
 
-    -- O status do equipamento só é reavaliado se esta for a inspeção mais recente
     IF NEW.id_inspecao = (SELECT MAX(i.id_inspecao)
                             FROM inspecao i
                             WHERE i.id_equipamento = NEW.id_equipamento) THEN
@@ -141,6 +151,10 @@ BEGIN
           WHERE id_equipamento = NEW.id_equipamento;
       ELSEIF NEW.aprovada = 1 THEN
         UPDATE equipamento SET status = 'Apto'
+          WHERE id_equipamento = NEW.id_equipamento;
+      ELSEIF OLD.aprovada = 1 THEN
+        -- RF04: aprovação revogada -> o equipamento volta a Bloqueado
+        UPDATE equipamento SET status = 'Bloqueado'
           WHERE id_equipamento = NEW.id_equipamento;
       END IF;
     END IF;
@@ -181,7 +195,6 @@ END$$
 
 DELIMITER ;
 
--- Situação atual de cada equipamento com a última inspeção registrada
 CREATE OR REPLACE VIEW v_status_atual_equipamento AS
 SELECT e.id_equipamento,
         e.versao_firmware,
@@ -198,6 +211,6 @@ LEFT JOIN inspecao i
         SELECT i2.id_inspecao
         FROM inspecao i2
         WHERE i2.id_equipamento = e.id_equipamento
-        ORDER BY i2.data_hora DESC, i2.id_inspecao DESC
+        ORDER BY i2.id_inspecao DESC
         LIMIT 1
       );

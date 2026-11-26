@@ -1,17 +1,15 @@
 USE equipcheck;
 
 -- RF01: equipamento com identificador único e versões obrigatórias
--- RF04: status atual (só volta a Apto após nova inspeção aprovada)
+-- RF04: status atual
 -- RF05: alteração de versão exige responsável + justificativa
 CREATE TABLE equipamento (
   id_equipamento          VARCHAR(20)  NOT NULL,
   versao_firmware         VARCHAR(30)  NOT NULL,
   versao_software         VARCHAR(30)  NOT NULL,
-  -- Conservador: equipamento novo nasce Bloqueado até a primeira inspeção aprovada
   status                  ENUM('Apto','Bloqueado') NOT NULL DEFAULT 'Bloqueado',
   cadastrado_por          VARCHAR(100) NOT NULL,
   cadastrado_em           TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  -- Parâmetros da operação: preenchidos no próprio UPDATE que altera as versões (RF05)
   responsavel_alteracao   VARCHAR(100) NULL,
   justificativa_alteracao TEXT         NULL,
   CONSTRAINT pk_equipamento PRIMARY KEY (id_equipamento),
@@ -21,13 +19,13 @@ CREATE TABLE equipamento (
   CONSTRAINT ck_equip_cadastrado_por CHECK (CHAR_LENGTH(TRIM(cadastrado_por)) > 0)
 ) ENGINE=InnoDB;
 
--- RF02: medição numérica | RF03: classificação pela faixa 10 a 20 (inclusive)
+-- RF02: medição numérica | RF03: classificação pela faixa 10 a 20 
 -- RF06: versões de firmware e software associadas a cada registro
 CREATE TABLE inspecao (
   id_inspecao             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   id_equipamento          VARCHAR(20)     NOT NULL,
   medicao                 DECIMAL(8,2)    NOT NULL,
-  -- RF03: atributo derivado, calculado na leitura (VIRTUAL = não ocupa armazenamento)
+  -- RF03: atributo derivado, calculado na leitura
   classificacao           ENUM('Apto','Bloqueado')
                           GENERATED ALWAYS AS (
                             IF(medicao BETWEEN 10.00 AND 20.00, 'Apto', 'Bloqueado')
@@ -39,9 +37,8 @@ CREATE TABLE inspecao (
 
   versao_firmware         VARCHAR(30)     NOT NULL DEFAULT '',
   versao_software         VARCHAR(30)     NOT NULL DEFAULT '',
-  data_hora               TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  data_hora               TIMESTAMP(6)    NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   -- Parâmetros da operação (RF05): preenchidos no UPDATE que altera medição,
-  -- aprovação ou observação
   responsavel_alteracao   VARCHAR(100)    NULL,
   justificativa_alteracao TEXT            NULL,
   CONSTRAINT pk_inspecao PRIMARY KEY (id_inspecao),
@@ -49,12 +46,13 @@ CREATE TABLE inspecao (
     REFERENCES equipamento (id_equipamento)
     ON UPDATE RESTRICT ON DELETE RESTRICT,
   CONSTRAINT ck_insp_responsavel CHECK (CHAR_LENGTH(TRIM(responsavel)) > 0),
+  CONSTRAINT ck_insp_aprovada CHECK (aprovada IN (0, 1)),
   CONSTRAINT ck_insp_versoes CHECK (CHAR_LENGTH(versao_firmware) > 0
                                     AND CHAR_LENGTH(versao_software) > 0),
   INDEX idx_inspecao_equip_data (id_equipamento, data_hora)
 ) ENGINE=InnoDB;
 
--- RF06: histórico de mudanças (somente inserção)
+-- RF06: histórico de mudanças
 CREATE TABLE historico_equipamento (
   id_historico      BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   id_equipamento    VARCHAR(20)     NOT NULL,
@@ -64,7 +62,7 @@ CREATE TABLE historico_equipamento (
   software_novo     VARCHAR(30)     NOT NULL,
   responsavel       VARCHAR(100)    NOT NULL,
   justificativa     TEXT            NOT NULL,
-  data_hora         TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  data_hora         TIMESTAMP(6)    NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   CONSTRAINT pk_hist_equip PRIMARY KEY (id_historico),
   CONSTRAINT fk_hist_equip FOREIGN KEY (id_equipamento)
     REFERENCES equipamento (id_equipamento)
@@ -82,7 +80,7 @@ CREATE TABLE historico_inspecao (
   observacao_nova   TEXT            NULL,
   responsavel       VARCHAR(100)    NOT NULL,
   justificativa     TEXT            NOT NULL,
-  data_hora         TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  data_hora         TIMESTAMP(6)    NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   CONSTRAINT pk_hist_insp PRIMARY KEY (id_historico),
   CONSTRAINT fk_hist_insp FOREIGN KEY (id_inspecao)
     REFERENCES inspecao (id_inspecao)
