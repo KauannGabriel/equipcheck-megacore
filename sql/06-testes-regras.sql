@@ -55,7 +55,7 @@ CALL sp_espera_erro('RF02', 'Inspeção de equipamento inexistente é rejeitada'
 CALL sp_espera_erro('RF02', 'Inspeção sem responsável é rejeitada',
   "INSERT INTO inspecao (id_equipamento, medicao, responsavel) VALUES ('EQP-005', 15.00, '   ')");
 
--- RF03: classificação pelas bordas 9.99 / 10.00 / 20.00 / 20.01
+-- RF03: bordas da faixa
 
 INSERT INTO inspecao (id_equipamento, medicao, responsavel, observacao) VALUES
   ('EQP-005',  9.99, 'Teste', 'borda'),
@@ -76,7 +76,7 @@ CALL sp_espera_erro('RF03', 'Classificação não pode ser informada pelo usuár
   "INSERT INTO inspecao (id_equipamento, medicao, classificacao, responsavel) VALUES ('EQP-005', 25.00, 'Apto', 'Teste')");
 
 
--- RF04: desbloqueio somente após nova inspeção aprovada
+-- RF04: só aprovação libera
 
 CALL sp_espera_erro('RF04', 'Inspeção não pode nascer aprovada (aprovação é etapa separada)',
   "INSERT INTO inspecao (id_equipamento, medicao, aprovada, responsavel) VALUES ('EQP-005', 15.00, 1, 'Teste')");
@@ -107,6 +107,50 @@ SELECT 'RF04', 'Revogar a aprovação volta a Bloqueado',
         IF(status = 'Bloqueado', 'OK', 'FALHOU'), CONCAT('Status: ', status)
   FROM equipamento WHERE id_equipamento = 'EQP-005';
 
+-- duas aprovadas e a última sem aprovação
+UPDATE inspecao SET aprovada = 1,
+        responsavel_alteracao = 'Teste', justificativa_alteracao = 'Nova aprovação no teste'
+  WHERE id_inspecao = @id_t;
+INSERT INTO inspecao (id_equipamento, medicao, responsavel) VALUES ('EQP-005', 16.00, 'Teste');
+SET @id_t2 = LAST_INSERT_ID();
+UPDATE inspecao SET aprovada = 1,
+        responsavel_alteracao = 'Teste', justificativa_alteracao = 'Segunda aprovação no teste'
+  WHERE id_inspecao = @id_t2;
+INSERT INTO inspecao (id_equipamento, medicao, responsavel) VALUES ('EQP-005', 17.00, 'Teste');
+
+UPDATE inspecao SET medicao = 25.00,
+        responsavel_alteracao = 'Teste', justificativa_alteracao = 'Inspeção antiga fora da faixa'
+  WHERE id_inspecao = @id_t;
+
+INSERT INTO tmp_resultado (requisito, caso, resultado, detalhe)
+SELECT 'RF04', 'Corrigir inspeção antiga mantém Apto se há aprovação válida mais nova',
+        IF(status = 'Apto', 'OK', 'FALHOU'), CONCAT('Status: ', status)
+  FROM equipamento WHERE id_equipamento = 'EQP-005';
+
+UPDATE inspecao SET medicao = 25.00,
+        responsavel_alteracao = 'Teste', justificativa_alteracao = 'Aprovada mais nova fora da faixa'
+  WHERE id_inspecao = @id_t2;
+
+INSERT INTO tmp_resultado (requisito, caso, resultado, detalhe)
+SELECT 'RF04', 'Corrigir para fora da faixa a inspeção que sustenta o Apto bloqueia',
+        IF(status = 'Bloqueado', 'OK', 'FALHOU'), CONCAT('Status: ', status)
+  FROM equipamento WHERE id_equipamento = 'EQP-005';
+
+INSERT INTO inspecao (id_equipamento, medicao, responsavel) VALUES ('EQP-005', 15.00, 'Teste');
+SET @id_t3 = LAST_INSERT_ID();
+UPDATE inspecao SET aprovada = 1,
+        responsavel_alteracao = 'Teste', justificativa_alteracao = 'Terceira aprovação no teste'
+  WHERE id_inspecao = @id_t3;
+INSERT INTO inspecao (id_equipamento, medicao, responsavel) VALUES ('EQP-005', 16.00, 'Teste');
+UPDATE inspecao SET aprovada = 0,
+        responsavel_alteracao = 'Teste', justificativa_alteracao = 'Revogação da inspeção antiga'
+  WHERE id_inspecao = @id_t3;
+
+INSERT INTO tmp_resultado (requisito, caso, resultado, detalhe)
+SELECT 'RF04', 'Revogar a aprovação antiga que sustenta o Apto bloqueia',
+        IF(status = 'Bloqueado', 'OK', 'FALHOU'), CONCAT('Status: ', status)
+  FROM equipamento WHERE id_equipamento = 'EQP-005';
+
 INSERT INTO inspecao (id_equipamento, medicao, responsavel) VALUES ('EQP-005', 30.00, 'Teste');
 
 INSERT INTO tmp_resultado (requisito, caso, resultado, detalhe)
@@ -115,7 +159,7 @@ SELECT 'RF04', 'Inspeção fora da faixa bloqueia',
   FROM equipamento WHERE id_equipamento = 'EQP-005';
 
 
--- RF05: responsável e justificativa obrigatórios nas alterações
+-- RF05: responsável e justificativa
 
 CALL sp_espera_erro('RF05', 'Alterar versão sem responsável é rejeitado',
   "UPDATE equipamento SET versao_firmware = 'FW 9.9.9', responsavel_alteracao = NULL, justificativa_alteracao = 'Justificativa válida de teste' WHERE id_equipamento = 'EQP-005'");
@@ -129,7 +173,7 @@ CALL sp_espera_erro('RF05', 'Alterar o responsável original da inspeção é re
   "UPDATE inspecao SET responsavel = 'Outro', responsavel_alteracao = 'Teste', justificativa_alteracao = 'Tentativa de troca de responsável' WHERE id_equipamento = 'EQP-001' ORDER BY id_inspecao LIMIT 1");
 
 
--- RF06: histórico preservado e imutável
+-- RF06: histórico não pode mudar
 
 CALL sp_espera_erro('RF06', 'Alterar versões gravadas na inspeção é rejeitado',
   "UPDATE inspecao SET versao_firmware = 'FW X', responsavel_alteracao = 'Teste', justificativa_alteracao = 'Tentativa de reescrever o passado' WHERE id_equipamento = 'EQP-001' ORDER BY id_inspecao LIMIT 1");
@@ -146,7 +190,7 @@ CALL sp_espera_erro('RF06', 'Alterar historico_inspecao é rejeitado',
 CALL sp_espera_erro('RF06', 'Excluir historico_inspecao é rejeitado',
   "DELETE FROM historico_inspecao");
 
--- Uma correção válida deve gerar um registro em historico_inspecao
+-- correção válida gera histórico
 SET @antes = (SELECT COUNT(*) FROM historico_inspecao);
 UPDATE inspecao SET observacao = 'Observação corrigida no teste',
       responsavel_alteracao = 'Teste', justificativa_alteracao = 'Correção de observação no teste'
@@ -158,7 +202,7 @@ SELECT 'RF06', 'Correção válida gera registro no histórico',
   FROM historico_inspecao;
 
 
-ROLLBACK;  -- desfaz todas as alterações feitas pelos testes
+ROLLBACK;  -- desfaz os testes
 
 SELECT requisito, caso, resultado, detalhe FROM tmp_resultado ORDER BY ordem;
 SELECT CONCAT(SUM(resultado = 'OK'), ' de ', COUNT(*), ' testes OK') AS resumo FROM tmp_resultado;

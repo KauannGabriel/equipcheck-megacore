@@ -2,7 +2,7 @@ import { useState } from "react";
 import { aprovarInspecao, corrigirInspecao } from "../services/api";
 import Campo from "./Campo";
 
-// Serve para corrigir ou para aprovar uma inspeção
+// corrige ou aprova uma inspeção
 export default function InspecaoAcao({ tipo, inspecao, aoSalvar, aoFechar }) {
     const corrigir = tipo === "corrigir";
     const [form, setForm] = useState({

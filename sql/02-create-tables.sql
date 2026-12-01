@@ -1,8 +1,7 @@
 USE equipcheck;
 
--- RF01: equipamento com identificador único e versões obrigatórias
--- RF04: status atual
--- RF05: alteração de versão exige responsável + justificativa
+-- RF01: ID único e versões obrigatórias
+-- RF05: responsável e justificativa da última alteração
 CREATE TABLE equipamento (
   id_equipamento          VARCHAR(20)  NOT NULL,
   versao_firmware         VARCHAR(30)  NOT NULL,
@@ -19,18 +18,18 @@ CREATE TABLE equipamento (
   CONSTRAINT ck_equip_cadastrado_por CHECK (CHAR_LENGTH(TRIM(cadastrado_por)) > 0)
 ) ENGINE=InnoDB;
 
--- RF02: medição numérica | RF03: classificação pela faixa 10 a 20 
--- RF06: versões de firmware e software associadas a cada registro
+-- RF02 e RF03: medição e classificação
+-- RF06: guarda as versões da época
 CREATE TABLE inspecao (
   id_inspecao             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   id_equipamento          VARCHAR(20)     NOT NULL,
   medicao                 DECIMAL(8,2)    NOT NULL,
-  -- RF03: atributo derivado, calculado na leitura
+  -- RF03: calculada pelo banco
   classificacao           ENUM('Apto','Bloqueado')
                           GENERATED ALWAYS AS (
                             IF(medicao BETWEEN 10.00 AND 20.00, 'Apto', 'Bloqueado')
                           ) VIRTUAL,
-  -- RF04: só uma inspeção aprovada devolve o equipamento a Apto
+  -- RF04: só aprovada libera o equipamento
   aprovada                TINYINT         NOT NULL DEFAULT 0,
   responsavel             VARCHAR(100)    NOT NULL,
   observacao              TEXT            NULL,
@@ -38,7 +37,7 @@ CREATE TABLE inspecao (
   versao_firmware         VARCHAR(30)     NOT NULL DEFAULT '',
   versao_software         VARCHAR(30)     NOT NULL DEFAULT '',
   data_hora               TIMESTAMP(6)    NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-  -- Parâmetros da operação (RF05): preenchidos no UPDATE que altera medição,
+  -- RF05: preenchidos ao alterar a inspeção
   responsavel_alteracao   VARCHAR(100)    NULL,
   justificativa_alteracao TEXT            NULL,
   CONSTRAINT pk_inspecao PRIMARY KEY (id_inspecao),

@@ -1,9 +1,19 @@
 {
-    "name": "equipcheck-backend-teste",
-    "version": "1.0.0",
-    "private": true,
-    "type": "module",
-    "scripts": {
-        "start": "node server.js"
-    }
+  "name": "equipcheck-backend",
+  "version": "1.0.0",
+  "description": "EquipCheck Mini: regras de negócio, API e testes (MegaCore Labs, Cenário 5)",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test",
+    "start:mysql": "node --env-file=.env src/server.js"
+  },
+  "dependencies": {
+    "mysql2": "^3.24.6"
+  }
 }

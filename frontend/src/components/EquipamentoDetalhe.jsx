@@ -5,6 +5,18 @@ import InspecaoForm from "./InspecaoForm";
 import { TabelaCorrecoes, TabelaInspecoes, TabelaVersoes } from "./Tabelas";
 import VersoesForm from "./VersoesForm";
 
+// busca tudo de uma vez
+async function buscarTudo(id) {
+    const [equipamento, inspecoes, versoes, correcoes, tempo] = await Promise.all([
+        api.buscarEquipamento(id),
+        api.listarInspecoes(id),
+        api.listarVersoes(id),
+        api.listarCorrecoes(id),
+        api.linhaDoTempo(id),
+    ]);
+    return { equipamento, inspecoes, versoes, correcoes, tempo };
+}
+
 export default function EquipamentoDetalhe({ id, aoMudar }) {
     const [dados, setDados] = useState(null);
     const [aba, setAba] = useState("inspecoes");
@@ -12,30 +24,20 @@ export default function EquipamentoDetalhe({ id, aoMudar }) {
     const [erro, setErro] = useState(null);
     const [sucesso, setSucesso] = useState(null);
 
-    // busca tudo de uma vez
-    async function carregar() {
+    useEffect(() => {
+        buscarTudo(id)
+            .then(setDados)
+            .catch((err) => setErro(err.message));
+    }, [id]);
+
+    // recarrega o detalhe e a lista
+    async function aoSalvar(mensagem) {
+        setAcao(null);
         try {
-            const [equipamento, inspecoes, versoes, correcoes, tempo] = await Promise.all([
-                api.buscarEquipamento(id),
-                api.listarInspecoes(id),
-                api.listarVersoes(id),
-                api.listarCorrecoes(id),
-                api.linhaDoTempo(id),
-            ]);
-            setDados({ equipamento, inspecoes, versoes, correcoes, tempo });
+            setDados(await buscarTudo(id));
         } catch (err) {
             setErro(err.message);
         }
-    }
-
-    useEffect(() => {
-        carregar();
-    }, [id]);
-
-    // depois de qualquer alteração: recarrega aqui e a lista da esquerda
-    async function aoSalvar(mensagem) {
-        setAcao(null);
-        await carregar();
         setSucesso(mensagem);
         aoMudar();
     }

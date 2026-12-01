@@ -1,4 +1,4 @@
-// Label + input para não repetir isso em todo formulário
+// label + input
 export default function Campo({ label, area, ...props }) {
     return (
         <label>

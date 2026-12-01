@@ -1,4 +1,6 @@
-// Todas as chamadas ao backend ficam aqui
+import { formatarData } from "./formatar";
+
+// chamadas ao backend
 async function requisicao(url, opcoes = {}) {
     let res;
 
@@ -13,7 +15,7 @@ async function requisicao(url, opcoes = {}) {
 
     const dados = await res.json().catch(() => ({}));
     if (!res.ok) {
-        throw new Error(dados.erro || `Erro ${res.status}`);
+        throw new Error(dados.erro?.mensagem || `Erro ${res.status}`);
     }
     return dados;
 }
@@ -22,46 +24,93 @@ function enviar(metodo, url, corpo) {
     return requisicao(url, { method: metodo, body: JSON.stringify(corpo) });
 }
 
-export function listarEquipamentos() {
-    return requisicao("/api/equipamentos");
+// troca os nomes curtos do backend pelos das telas
+const equipamentoDaApi = (e) => ({
+    idEquipamento: e.id,
+    versaoFirmware: e.firmware,
+    versaoSoftware: e.software,
+    status: e.status,
+    cadastradoPor: e.cadastradoPor,
+    ultimaMedicao: e.ultimaInspecao?.medicao,
+});
+
+const inspecaoDaApi = (i) => ({ ...i, versaoFirmware: i.firmware, versaoSoftware: i.software });
+
+const resultadoDaApi = (r) => ({
+    inspecao: inspecaoDaApi(r.inspecao),
+    equipamento: equipamentoDaApi(r.equipamento),
+});
+
+export async function listarEquipamentos() {
+    return (await requisicao("/api/equipamentos")).map(equipamentoDaApi);
 }
 
-export function cadastrarEquipamento(equipamento) {
-    return enviar("POST", "/api/equipamentos", equipamento);
+export function cadastrarEquipamento(e) {
+    return enviar("POST", "/api/equipamentos", {
+        id: e.idEquipamento,
+        firmware: e.versaoFirmware,
+        software: e.versaoSoftware,
+        cadastradoPor: e.cadastradoPor,
+    });
 }
 
-export function buscarEquipamento(id) {
-    return requisicao(`/api/equipamentos/${id}`);
+export async function buscarEquipamento(id) {
+    return equipamentoDaApi(await requisicao(`/api/equipamentos/${id}`));
 }
 
 export function alterarVersoes(id, dados) {
-    return enviar("PATCH", `/api/equipamentos/${id}/versoes`, dados);
+    return enviar("PATCH", `/api/equipamentos/${id}/versoes`, {
+        firmware: dados.versaoFirmware,
+        software: dados.versaoSoftware,
+        responsavel: dados.responsavel,
+        justificativa: dados.justificativa,
+    });
 }
 
-export function listarInspecoes(id) {
-    return requisicao(`/api/equipamentos/${id}/inspecoes`);
+export async function listarInspecoes(id) {
+    return (await requisicao(`/api/equipamentos/${id}/inspecoes`)).map(inspecaoDaApi);
 }
 
-export function registrarInspecao(id, dados) {
-    return enviar("POST", `/api/equipamentos/${id}/inspecoes`, dados);
+export async function registrarInspecao(id, dados) {
+    return resultadoDaApi(await enviar("POST", `/api/equipamentos/${id}/inspecoes`, dados));
 }
 
 export function listarVersoes(id) {
-    return requisicao(`/api/equipamentos/${id}/versoes`);
+    return requisicao(`/api/equipamentos/${id}/historico`);
 }
 
-export function listarCorrecoes(id) {
-    return requisicao(`/api/equipamentos/${id}/correcoes`);
+// as correções vêm da linha do tempo
+export async function listarCorrecoes(id) {
+    const eventos = await requisicao(`/api/equipamentos/${id}/linha-do-tempo`);
+    return eventos.filter((e) => e.tipo === "correcao").map((e) => ({ ...e, idInspecao: e.inspecaoId }));
 }
 
-export function linhaDoTempo(id) {
-    return requisicao(`/api/equipamentos/${id}/linha-do-tempo`);
+const TEXTOS = {
+    cadastro: (e) => ["Cadastro", `${e.firmwareNovo} / ${e.softwareNovo}, por ${e.responsavel}`],
+    inspecao: (e) => [`Inspeção #${e.id}`, `medição ${e.medicao} (${e.classificacao}), por ${e.responsavel}`],
+    versao: (e) => [
+        "Mudança de versão",
+        `${e.firmwareAnterior} → ${e.firmwareNovo}, ${e.softwareAnterior} → ${e.softwareNovo}: ${e.justificativa}`,
+    ],
+    correcao: (e) => [
+        `Correção da inspeção #${e.inspecaoId}`,
+        `medição ${e.medicaoAnterior} → ${e.medicaoNova}, aprovada ${e.aprovadaAnterior ? "sim" : "não"} → ${e.aprovadaNova ? "sim" : "não"}: ${e.justificativa}`,
+    ],
+};
+
+export async function linhaDoTempo(id) {
+    const eventos = await requisicao(`/api/equipamentos/${id}/linha-do-tempo`);
+    return eventos.map((e) => {
+        const [evento, detalhe] = TEXTOS[e.tipo](e);
+        return { evento: `${formatarData(e.dataHora)} · ${evento}`, detalhe };
+    });
 }
 
-export function corrigirInspecao(idInspecao, dados) {
-    return enviar("PATCH", `/api/inspecoes/${idInspecao}`, dados);
+export async function corrigirInspecao(idInspecao, dados) {
+    return resultadoDaApi(await enviar("PATCH", `/api/inspecoes/${idInspecao}`, dados));
 }
 
-export function aprovarInspecao(idInspecao, dados) {
-    return enviar("POST", `/api/inspecoes/${idInspecao}/aprovacao`, dados);
+// aprovar é um PATCH só com a aprovação
+export async function aprovarInspecao(idInspecao, dados) {
+    return resultadoDaApi(await enviar("PATCH", `/api/inspecoes/${idInspecao}`, { ...dados, aprovada: true }));
 }

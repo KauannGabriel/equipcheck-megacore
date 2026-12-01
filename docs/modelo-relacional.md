@@ -75,7 +75,7 @@
 | `trg_insp_bi` | Copia as versões vigentes do equipamento para a inspeção | RF06 |
 | `trg_insp_ai` | Atualiza o status do equipamento após uma inspeção | RF03, RF04 |
 | `trg_insp_bu` | Limita as colunas alteráveis e exige responsável e justificativa | RF05 |
-| `trg_insp_au` | Grava a correção em `historico_inspecao` e reavalia o status | RF04, RF06 |
+| `trg_insp_au` | Grava a correção em `historico_inspecao` e reavalia o status: só a última inspeção libera; uma antiga que sai da faixa ou perde a aprovação bloqueia, se não houver outra mais nova, aprovada e na faixa | RF04, RF06 |
 | `trg_equip_bd`, `trg_insp_bd` | Bloqueiam `DELETE` em `equipamento` e `inspecao` | RF06 |
 | `trg_hist_equip_bu/bd`, `trg_hist_insp_bu/bd` | Tornam os históricos somente inserção | RF06 |
 | `v_status_atual_equipamento` (view) | Status atual de cada equipamento com a última inspeção | RF03, RF04 |
